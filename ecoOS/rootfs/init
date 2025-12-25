@@ -1,0 +1,14 @@
+#!/bin/sh
+# ecoOS init script — first program run by the kernel
+
+# Mount essential filesystems
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs devtmpfs /dev
+
+# Set up devices
+echo /sbin/mdev > /proc/sys/kernel/hotplug
+mdev -s
+
+# Hand control to init (BusyBox or other)
+exec /sbin/init

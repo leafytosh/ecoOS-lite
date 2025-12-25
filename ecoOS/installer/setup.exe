@@ -1,0 +1,159 @@
+; ========================================================================
+; ecoOS Setup.exe — Full Installer with UI Wizard
+; ========================================================================
+; Provides:
+; - Welcome page with branding
+; - License page (generated dynamically)
+; - Directory selection
+; - Custom "Installation Environment" page with live log box
+; - Progress page
+; - Finish page
+; - Generates ecoOS rootfs tree and configs (fixed 14-day grace)
+; ========================================================================
+
+!define APP_NAME        "ecoOS"
+!define APP_VERSION     "1.0.0"
+!define DEFAULT_INSTALL "D:\ecoOS\rootfs"
+!define GRACE_PERIOD    "14"
+
+Unicode true
+SetCompressor /SOLID lzma
+
+Name "${APP_NAME} Setup"
+OutFile "ecoOS-setup.exe"
+InstallDir "${DEFAULT_INSTALL}"
+RequestExecutionLevel admin
+ShowInstDetails show
+ShowUninstDetails show
+
+!include "MUI2.nsh"
+!include "nsDialogs.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+
+; ------------------------------------------------------------------------
+; MUI Pages
+; ------------------------------------------------------------------------
+!define MUI_ABORTWARNING
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "License.txt"
+!insertmacro MUI_PAGE_DIRECTORY
+Page custom EnvPage_Create EnvPage_Leave
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_LANGUAGE "English"
+
+Var hwndLog
+Var gEnteredEnv
+
+; ------------------------------------------------------------------------
+; License file generated dynamically
+; ------------------------------------------------------------------------
+Function .onInit
+  StrCpy $0 "$TEMP\ecoOS_LICENSE.txt"
+  FileOpen $1 $0 w
+  FileWrite $1 "ecoOS License Agreement$\r$\n$\r$\n"
+  FileWrite $1 "By installing ecoOS you agree to the ritual of logs.$\r$\n"
+  FileWrite $1 "ecoOS is provided 'as is'. Be kind to your processes.$\r$\n"
+  FileClose $1
+  !insertmacro MUI_INSTALLOPTIONS_EXTRACT_AS "License.txt" "$TEMP\ecoOS_LICENSE.txt"
+FunctionEnd
+
+; ------------------------------------------------------------------------
+; Custom Installation Environment Page
+; ------------------------------------------------------------------------
+Function EnvPage_Create
+  nsDialogs::Create 1018
+  Pop $0
+
+  ${NSD_CreateLabel} 0 0 100% 20 "ecoOS Installation Environment"
+  Pop $1
+
+  ${NSD_CreateText} 0 24 100% 70% ""
+  Pop $hwndLog
+  ${NSD_SetText} $hwndLog "Click Next to begin installation..."
+
+  nsDialogs::Show
+FunctionEnd
+
+Function EnvPage_Leave
+  StrCpy $gEnteredEnv "1"
+FunctionEnd
+
+; ------------------------------------------------------------------------
+; Utility: write text files
+; ------------------------------------------------------------------------
+Function WriteFile
+  Exch $1 ; text
+  Exch
+  Exch $0 ; path
+  FileOpen $2 "$0" w
+  FileWrite $2 "$1"
+  FileClose $2
+FunctionEnd
+
+; ------------------------------------------------------------------------
+; Installer Section
+; ------------------------------------------------------------------------
+Section "Install ecoOS"
+  StrCpy $INSTDIR "$InstDir"
+
+  ; Create directories
+  CreateDirectory "$INSTDIR"
+  CreateDirectory "$INSTDIR\etc"
+  CreateDirectory "$INSTDIR\usr\local\bin"
+  CreateDirectory "$INSTDIR\rituals"
+
+  ; activation.cfg
+  Push "$INSTDIR\etc\activation.cfg"
+  Push "# ecoOS Activation Config$\r$\ninstall_date=$%DATE%$\r$\ngrace_period=${GRACE_PERIOD}$\r$\nactivated=false$\r$\nlock_features=eco-install,eco-config,eco-theme$\r$\n"
+  Call WriteFile
+
+  ; hostname
+  Push "$INSTDIR\etc\hostname"
+  Push "ecoOS-leafytosh$\r$\n"
+  Call WriteFile
+
+  ; hosts
+  Push "$INSTDIR\etc\hosts"
+  Push "127.0.0.1   localhost$\r$\n::1         localhost$\r$\n127.0.1.1   ecoOS-leafytosh$\r$\n"
+  Call WriteFile
+
+  ; system.cfg
+  Push "$INSTDIR\etc\system.cfg"
+  Push "timezone=UTC$\r$\nlocale=en_US.UTF-8$\r$\ndefault_shell=/bin/bash$\r$\n"
+  Call WriteFile
+
+  ; user.cfg
+  Push "$INSTDIR\etc\user.cfg"
+  Push "theme=eco-green$\r$\nprompt_style=ritual$\r$\nrituals_enabled=true$\r$\n"
+  Call WriteFile
+
+  ; branding.cfg
+  Push "$INSTDIR\etc\branding.cfg"
+  Push "boot_message=\"🌱 Welcome to ecoOS!\"$\r$\nascii_art=\"   .--.$\r$\n  /    \\$\r$\n  | 🌱  |$\r$\n  \\    /$\r$\n   '--'\"$\r$\n"
+  Call WriteFile
+
+  ; network.cfg
+  Push "$INSTDIR\etc\network.cfg"
+  Push "mode=dhcp$\r$\n"
+  Call WriteFile
+
+  ; eco-activate.cmd
+  Push "$INSTDIR\usr\local\bin\eco-activate.cmd"
+  Push "@echo off$\r$\necho ecoOS activation ritual...$\r$\nset CFG=%~dp0..\..\..\etc\activation.cfg$\r$\nif \"%~1\"==\"\" echo Usage: eco-activate <leaf-key>& exit /b 1$\r$\npowershell -Command \"(Get-Content '%CFG%') -replace '^activated=false','activated=true' | Set-Content '%CFG%'\"$\r$\necho Activated with key: %~1 >> %~dp0..\..\..\rituals\activation.log$\r$\necho 🌱 ecoOS activation complete.$\r$\n"
+  Call WriteFile
+
+  ; Ritual log
+  Push "$INSTDIR\rituals\install.log"
+  Push "[$%DATE% $%TIME%] ecoOS installed.$\r$\n"
+  Call WriteFile
+SectionEnd
+
+; ------------------------------------------------------------------------
+; Uninstaller
+; ------------------------------------------------------------------------
+Section "Uninstall"
+  RMDir /r "$INSTDIR"
+  MessageBox MB_ICONINFORMATION "ecoOS has been removed."
+SectionEnd
